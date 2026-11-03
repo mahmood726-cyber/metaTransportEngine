@@ -1,3 +1,6 @@
+# Two-sided 95% normal quantile (P58: was the rounded constant 1.96).
+Z975 <- stats::qnorm(0.975)
+
 build_modifier_formula <- function(moderators) {
   if (length(moderators) == 0) {
     stats::as.formula("~ 1")
@@ -47,8 +50,8 @@ summarise_coefficients <- function(fit) {
     term = names(beta_hat),
     estimate = beta_hat,
     se = se_hat,
-    lci = beta_hat - 1.96 * se_hat,
-    uci = beta_hat + 1.96 * se_hat,
+    lci = beta_hat - Z975 * se_hat,
+    uci = beta_hat + Z975 * se_hat,
     row.names = NULL
   )
 }
@@ -69,10 +72,10 @@ predict_transport_target <- function(fit, target_row, moderators, target_label, 
   out <- data.frame(
     label = target_label,
     transported_mean = mu_target,
-    lci = mu_target - 1.96 * se_mu_target,
-    uci = mu_target + 1.96 * se_mu_target,
-    lpi = mu_target - 1.96 * se_pred_target,
-    upi = mu_target + 1.96 * se_pred_target,
+    lci = mu_target - Z975 * se_mu_target,
+    uci = mu_target + Z975 * se_mu_target,
+    lpi = mu_target - Z975 * se_pred_target,
+    upi = mu_target + Z975 * se_pred_target,
     row.names = NULL
   )
 
@@ -138,8 +141,11 @@ safe_cov_inverse <- function(x) {
 compute_extrapolation_scores <- function(dat, targets, moderators, target_label_col = "label") {
   z_study <- as.matrix(dat[, moderators, drop = FALSE])
   center <- colMeans(z_study)
-  cov_regularised <- safe_cov_inverse(z_study)
-  inv_cov <- qr.solve(cov_regularised)
+  # P58: exact inverse when the covariance is invertible; the ridge (1e-8 x mean variance) is only a fallback. With the
+  # ridge always on, d2 moved by 0.4% on the bundled example (near-collinear moderators).
+  cov_exact <- stats::cov(z_study)
+  if (is.null(dim(cov_exact))) cov_exact <- matrix(cov_exact, 1, 1)
+  inv_cov <- tryCatch(solve(cov_exact), error = function(e) qr.solve(safe_cov_inverse(z_study)))
   p <- length(moderators)
 
   rows <- lapply(seq_len(nrow(targets)), function(i) {
@@ -345,8 +351,8 @@ plot_transport_forest <- function(result, effect_label = "Effect") {
   studies_df <- data.frame(
     label = result$dat[[result$spec$study_col]],
     estimate = result$dat[[result$spec$yi_col]],
-    lcl = result$dat[[result$spec$yi_col]] - 1.96 * sqrt(result$dat[[result$spec$vi_col]]),
-    ucl = result$dat[[result$spec$yi_col]] + 1.96 * sqrt(result$dat[[result$spec$vi_col]]),
+    lcl = result$dat[[result$spec$yi_col]] - Z975 * sqrt(result$dat[[result$spec$vi_col]]),
+    ucl = result$dat[[result$spec$yi_col]] + Z975 * sqrt(result$dat[[result$spec$vi_col]]),
     lpi = NA_real_,
     upi = NA_real_,
     type = "Study",
@@ -365,6 +371,7 @@ plot_transport_forest <- function(result, effect_label = "Effect") {
   )
 
   plot_df <- rbind(studies_df, targets_df)
+  plot_df$label <- make.unique(as.character(plot_df$label), sep = " #")   # P58: duplicate study labels stopped the fit
   plot_df$label <- factor(plot_df$label, levels = rev(plot_df$label))
 
   ggplot2::ggplot(plot_df, ggplot2::aes(x = estimate, y = label, color = type)) +
@@ -546,7 +553,7 @@ fit_transport_engine <- function(dat,
     tau2_baseline = baseline_fit$tau2,
     tau2_transport = transport_fit$tau2,
     r2_meta = if (baseline_fit$tau2 > 0) {
-      1 - (transport_fit$tau2 / baseline_fit$tau2)
+      max(0, 1 - (transport_fit$tau2 / baseline_fit$tau2))   # P58: truncated at 0, as metafor's R2
     } else {
       NA_real_
     },

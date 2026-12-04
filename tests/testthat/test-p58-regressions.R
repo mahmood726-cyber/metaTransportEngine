@@ -10,12 +10,14 @@ example_fit <- function(...) {
   ))
 }
 
-test_that("target CIs and PIs use qnorm(0.975), matching metafor::predict()", {
+test_that("target CIs use qnorm(0.975), matching metafor::predict()", {
   res <- example_fit()
   x <- as.matrix(res$targets[, res$spec$moderators])
   pr <- metafor::predict.rma(res$transport_fit, newmods = x)
   expect_equal(res$target_estimates$lci, pr$ci.lb, tolerance = 1e-12)
-  expect_equal(res$target_estimates$upi, pr$pi.ub, tolerance = 1e-12)
+  # [B4] Prediction intervals are t-based (df = k - p) since the B4 fix; this assertion used to pin the z-based
+  # rule (pi.ub of a test = "z" fit). The t-based reference is in test-b4-prediction-interval.R.
+  expect_true(all(res$target_estimates$upi > pr$pi.ub))
   expect_equal(res$coefficients$lci, res$transport_fit$ci.lb, tolerance = 1e-12)
 })
 

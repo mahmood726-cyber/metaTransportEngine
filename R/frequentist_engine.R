@@ -68,14 +68,20 @@ predict_transport_target <- function(fit, target_row, moderators, target_label, 
 
   se_mu_target <- sqrt(var_mu_target)
   se_pred_target <- sqrt(var_mu_target + tau2_hat)
+  # [B4] Prediction interval for a new setting: t distribution with k - p degrees of freedom, as
+  # metafor::predict() gives for a fit with test = "t" (Cochrane Handbook v6.5: t, k - 1 for a pooled mean).
+  # The normal quantile made the prediction interval equal the confidence interval whenever tau^2 = 0.
+  # With no residual degrees of freedom there is no prediction interval (NA), never a z-based one.
+  pi_df <- fit$k - fit$p
+  t_pi <- if (is.finite(pi_df) && pi_df >= 1) stats::qt(0.975, pi_df) else NA_real_
 
   out <- data.frame(
     label = target_label,
     transported_mean = mu_target,
     lci = mu_target - Z975 * se_mu_target,
     uci = mu_target + Z975 * se_mu_target,
-    lpi = mu_target - Z975 * se_pred_target,
-    upi = mu_target + Z975 * se_pred_target,
+    lpi = mu_target - t_pi * se_pred_target,
+    upi = mu_target + t_pi * se_pred_target,
     row.names = NULL
   )
 

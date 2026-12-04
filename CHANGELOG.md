@@ -7,6 +7,12 @@ and versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 
 ## [Unreleased]
 
+### Fixed
+- Target prediction intervals now use the t distribution with k - p degrees of freedom, as `metafor::predict()` does
+  for a model fitted with `test = "t"`. They previously used the normal quantile, so they equalled the confidence
+  interval whenever tau^2 = 0. With no residual degrees of freedom the prediction interval is NA. Confidence
+  intervals are unchanged.
+
 ### Added
 - _(add new features here)_
 
